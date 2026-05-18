@@ -49,8 +49,10 @@ class UsageViewModel(private val repository: UsageRepository, private val contex
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
                 val topApps = repository.getTopApps(5)
+                val totalTime = topApps.sumOf { it.usageTime }
                 _uiState.value = _uiState.value.copy(
                     topApps = topApps,
+                    totalUsageTime = totalTime,
                     isLoading = false
                 )
             } catch (e: Exception) {
@@ -68,6 +70,7 @@ class UsageViewModel(private val repository: UsageRepository, private val contex
  */
 data class UsageUiState(
     val topApps: List<AppUsage> = emptyList(),
+    val totalUsageTime: Long = 0L,
     val isLoading: Boolean = false,
     val isPermissionGranted: Boolean = false,
     val isMonitorRunning: Boolean = false,

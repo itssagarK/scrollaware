@@ -20,9 +20,15 @@ import com.sagar.scrollaware.monitoring.MonitorState
 import com.sagar.scrollaware.ui.viewmodel.UsageViewModel
 import com.sagar.scrollaware.utils.TimeUtils
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Warning
+import android.provider.Settings
+import android.content.Intent
+
 @Composable
 fun DashboardScreen(viewModel: UsageViewModel) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier
@@ -36,6 +42,49 @@ fun DashboardScreen(viewModel: UsageViewModel) {
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        // Accessibility Warning Banner
+        if (!uiState.isAccessibilityEnabled) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Reel counting disabled",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                "Enable Accessibility to track scrolling.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }
+                        ) {
+                            Text("Fix", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
         }
 
         // Hero Summary Section

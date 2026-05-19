@@ -36,9 +36,11 @@ import com.sagar.scrollaware.data.local.ScrollAwareDatabase
 import com.sagar.scrollaware.monitoring.MonitorState
 import com.sagar.scrollaware.ui.screens.AnalyticsScreen
 import com.sagar.scrollaware.ui.screens.DashboardScreen
+import com.sagar.scrollaware.ui.screens.OnboardingScreen
 import com.sagar.scrollaware.ui.screens.SettingsScreen
 import com.sagar.scrollaware.ui.theme.ScrollAwareTheme
 import com.sagar.scrollaware.ui.viewmodel.UsageViewModel
+import android.content.Context
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     object Dashboard : Screen("dashboard", "Dashboard", Icons.Default.Dashboard)
@@ -54,6 +56,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
+        val sharedPrefs = getSharedPreferences("scrollaware_prefs", Context.MODE_PRIVATE)
+        var onboardingShown by mutableStateOf(sharedPrefs.getBoolean("onboarding_shown", false))
+
         val database = ScrollAwareDatabase.getDatabase(applicationContext)
         val usageRepository = UsageRepository(applicationContext)
         val analyticsRepository = AnalyticsRepository(applicationContext, database.usageDao())
@@ -61,9 +66,17 @@ class MainActivity : ComponentActivity() {
         
         enableEdgeToEdge()
         setContent {
+            val uiState by viewModel.uiState.collectAsState()
+
             ScrollAwareTheme {
-                val context = LocalContext.current
-                val lifecycleOwner = LocalLifecycleOwner.current
+                if (!onboardingShown && !uiState.isAccessibilityEnabled) {
+                    OnboardingScreen(onDismiss = {
+                        sharedPrefs.edit().putBoolean("onboarding_shown", true).apply()
+                        onboardingShown = true
+                    })
+                } else {
+                    val context = LocalContext.current
+                    val lifecycleOwner = LocalLifecycleOwner.current
                 
                 val permissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
@@ -135,6 +148,7 @@ class MainActivity : ComponentActivity() {
                         composable(Screen.Settings.route) {
                             SettingsScreen(viewModel)
                         }
+                    }
                     }
                 }
             }

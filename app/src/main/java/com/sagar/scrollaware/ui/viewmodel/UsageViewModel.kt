@@ -39,14 +39,24 @@ class UsageViewModel(
     ) { args ->
         val state = args[0] as UsageUiState
         val isRunning = args[1] as Boolean
-        val currentApp = args[2] as String?
+        val currentAppPackage = args[2] as String?
         val dailyReels = args[3] as Int?
         val goal = args[4] as GoalEntity?
         val reminders = args[5] as List<ReminderEntity>
         
+        val friendlyAppName = currentAppPackage?.let { packageName ->
+            try {
+                val packageManager = context.packageManager
+                val appInfo = packageManager.getApplicationInfo(packageName, 0)
+                packageManager.getApplicationLabel(appInfo).toString()
+            } catch (e: Exception) {
+                packageName
+            }
+        }
+        
         state.copy(
             isMonitorRunning = isRunning,
-            currentApp = currentApp,
+            currentApp = friendlyAppName,
             dailyReelsWatched = dailyReels ?: 0,
             currentGoal = goal?.goalText,
             isFocusModeEnabled = goal?.isFocusModeEnabled ?: false,

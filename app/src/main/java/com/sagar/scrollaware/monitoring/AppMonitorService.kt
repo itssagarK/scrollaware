@@ -145,9 +145,15 @@ class AppMonitorService : Service() {
                         
                         if (currentApp != null && currentApp != lastApp) {
                             if (currentApp != packageName) {
-                                Log.d(TAG, "Foreground App: $currentApp")
+                                val friendlyName = try {
+                                    val appInfo = packageManager.getApplicationInfo(currentApp, 0)
+                                    packageManager.getApplicationLabel(appInfo).toString()
+                                } catch (e: Exception) {
+                                    currentApp
+                                }
+                                Log.d(TAG, "Foreground App: $friendlyName ($currentApp)")
                                 MonitorState.setCurrentApp(currentApp)
-                                updateNotification("Currently using: $currentApp")
+                                updateNotification("Currently using: $friendlyName")
                             } else {
                                 // Don't log or show the app itself as the foreground app
                                 MonitorState.setCurrentApp(null)

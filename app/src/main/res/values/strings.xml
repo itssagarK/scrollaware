@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ScrollAware</string>
+    <string name="accessibility_service_description">ScrollAware uses this service to detect when you are scrolling in social media apps to help you stay mindful of your usage.</string>
 </resources>

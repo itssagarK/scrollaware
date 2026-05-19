@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.sagar.scrollaware.services.AppMonitorService
+import com.sagar.scrollaware.monitoring.AppMonitorService
 import com.sagar.scrollaware.ui.viewmodel.UsageViewModel
 
 @Composable
@@ -81,6 +81,22 @@ fun SettingsScreen(viewModel: UsageViewModel) {
                         else "Start the monitor to begin tracking your usage and focus.",
                         style = MaterialTheme.typography.bodyMedium
                     )
+
+                    if (uiState.isMonitorRunning && uiState.currentApp != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = "Currently Tracking: ${uiState.currentApp}",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = {
@@ -154,6 +170,70 @@ fun SettingsScreen(viewModel: UsageViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Grant Permission")
+                        }
+                    }
+
+                    Divider(modifier = Modifier.padding(vertical = 12.dp))
+
+                    // Accessibility Permission
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "Scroll Tracking", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (uiState.isAccessibilityEnabled) "Enabled" else "Required",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (uiState.isAccessibilityEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (!uiState.isAccessibilityEnabled) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Enable Scroll Tracking")
+                        }
+                    }
+
+                    Divider(modifier = Modifier.padding(vertical = 12.dp))
+
+                    // Overlay Permission
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "Intervention Overlays", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (uiState.isOverlayPermissionGranted) "Granted" else "Required",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (uiState.isOverlayPermissionGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (!uiState.isOverlayPermissionGranted) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    val intent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${context.packageName}")
+                                    )
+                                    context.startActivity(intent)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Grant Overlay Permission")
                         }
                     }
                 }

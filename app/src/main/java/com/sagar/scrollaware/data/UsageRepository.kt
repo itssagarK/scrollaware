@@ -16,13 +16,16 @@ class UsageRepository(private val context: Context) {
     /**
      * Fetches the top [limit] most used apps in the last 24 hours.
      */
-    fun getTopApps(limit: Int = 5): List<AppUsage> {
+    fun getTopApps(limit: Int = 10): List<AppUsage> {
         val calendar = Calendar.getInstance()
         val endTime = calendar.timeInMillis
-        calendar.add(Calendar.DAY_OF_YEAR, -1)
+        calendar.set(Calendar.HOUR_OF_DAY, 0)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
         val startTime = calendar.timeInMillis
 
-        // Query usage stats for the last 24 hours
+        // Query usage stats since the start of the day
         val usageStats = usageStatsManager.queryAndAggregateUsageStats(startTime, endTime)
 
         return usageStats.values
@@ -49,7 +52,24 @@ class UsageRepository(private val context: Context) {
                     icon = icon
                 )
             }
+            .filter { it.appName != context.packageName && it.packageName != "com.android.launcher" } // Filter out self and launcher for better UX
             .sortedByDescending { it.usageTime }
             .take(limit)
+    }
+
+    /**
+     * Calculates the total usage time for all apps since the start of the day.
+     */
+    fun getTotalUsageTime(): Long {
+        val calendar = Calendar.getInstance()
+        val endTime = calendar.timeInMillis
+        calendar.set(Calendar.HOUR_OF_DAY, 0)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        val startTime = calendar.timeInMillis
+
+        val usageStats = usageStatsManager.queryAndAggregateUsageStats(startTime, endTime)
+        return usageStats.values.sumOf { it.totalTimeInForeground }
     }
 }

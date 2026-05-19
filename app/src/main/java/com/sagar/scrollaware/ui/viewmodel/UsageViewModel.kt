@@ -2,30 +2,106 @@ package com.sagar.scrollaware.ui.viewmodel
 
 import android.app.AppOpsManager
 import android.content.Context
+import android.content.Intent
 import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sagar.scrollaware.data.AnalyticsRepository
 import com.sagar.scrollaware.data.AppUsage
 import com.sagar.scrollaware.data.UsageRepository
-import com.sagar.scrollaware.services.MonitorState
+import com.sagar.scrollaware.data.local.entities.ReminderEntity
+import com.sagar.scrollaware.data.local.entities.GoalEntity
+import com.sagar.scrollaware.monitoring.MonitorState
+import com.sagar.scrollaware.monitoring.AppMonitorService
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel for the Usage screen.
- * Manages the state of usage statistics and permission status.
+ * ViewModel for the Usage and Analytics screens.
  */
-class UsageViewModel(private val repository: UsageRepository, private val context: Context) : ViewModel() {
+class UsageViewModel(
+    private val usageRepository: UsageRepository,
+    private val analyticsRepository: AnalyticsRepository,
+    private val context: Context
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(UsageUiState())
-    // Combine local state with the Global Service state
-    val uiState: StateFlow<UsageUiState> = combine(_uiState, MonitorState.isServiceRunning) { state, isRunning ->
-        state.copy(isMonitorRunning = isRunning)
+    
+    val uiState: StateFlow<UsageUiState> = combine(
+        listOf(
+            _uiState, 
+            MonitorState.isServiceRunning,
+            MonitorState.currentApp,
+            analyticsRepository.getDailyReelsCount(),
+            analyticsRepository.getGoal(),
+            analyticsRepository.getAllReminders()
+        )
+    ) { args ->
+        val state = args[0] as UsageUiState
+        val isRunning = args[1] as Boolean
+        val currentApp = args[2] as String?
+        val dailyReels = args[3] as Int?
+        val goal = args[4] as GoalEntity?
+        val reminders = args[5] as List<ReminderEntity>
+        
+        state.copy(
+            isMonitorRunning = isRunning,
+            currentApp = currentApp,
+            dailyReelsWatched = dailyReels ?: 0,
+            currentGoal = goal?.goalText,
+            isFocusModeEnabled = goal?.isFocusModeEnabled ?: false,
+            reminders = reminders
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UsageUiState())
 
-    /**
-     * Checks if the PACKAGE_USAGE_STATS permission is granted.
-     */
+    init {
+        checkPermission()
+        loadAnalytics(7) // Load weekly analytics by default
+    }
+
+    fun setGoal(goalText: String, isFocusMode: Boolean) {
+        viewModelScope.launch {
+            analyticsRepository.setGoal(goalText, isFocusMode)
+        }
+    }
+
+    fun loadAnalytics(days: Int) {
+        viewModelScope.launch {
+            val summary = analyticsRepository.getAnalyticsSummary(days)
+            _uiState.update { it.copy(analyticsSummary = summary) }
+        }
+    }
+
+    fun addReminder(hour: Int, minute: Int, label: String, days: String) {
+        viewModelScope.launch {
+            analyticsRepository.addReminder(hour, minute, label, days)
+        }
+    }
+
+    fun deleteReminder(reminder: ReminderEntity) {
+        viewModelScope.launch {
+            analyticsRepository.deleteReminder(reminder)
+        }
+    }
+
+    fun startMonitor() {
+        val intent = Intent(context, AppMonitorService::class.java).apply {
+            action = AppMonitorService.ACTION_START
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
+
+    fun stopMonitor() {
+        val intent = Intent(context, AppMonitorService::class.java).apply {
+            action = AppMonitorService.ACTION_STOP
+        }
+        context.startService(intent)
+    }
+
     fun checkPermission() {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         val mode = appOps.noteOpNoThrow(
@@ -34,45 +110,76 @@ class UsageViewModel(private val repository: UsageRepository, private val contex
             context.packageName
         )
         val granted = mode == AppOpsManager.MODE_ALLOWED
-        _uiState.value = _uiState.value.copy(isPermissionGranted = granted)
+        val accessibilityEnabled = isAccessibilityServiceEnabled()
+        val overlayGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            android.provider.Settings.canDrawOverlays(context)
+        } else {
+            true
+        }
+        
+        _uiState.update { it.copy(
+            isPermissionGranted = granted,
+            isAccessibilityEnabled = accessibilityEnabled,
+            isOverlayPermissionGranted = overlayGranted
+        ) }
         
         if (granted) {
             loadUsageStats()
         }
     }
 
-    /**
-     * Loads the top apps usage statistics.
-     */
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val expectedComponentName = android.content.ComponentName(context, com.sagar.scrollaware.accessibility.ScrollAwareAccessibilityService::class.java)
+        val enabledServices = android.provider.Settings.Secure.getString(
+            context.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        
+        val colonSplitter = android.text.TextUtils.SimpleStringSplitter(':')
+        colonSplitter.setString(enabledServices)
+        while (colonSplitter.hasNext()) {
+            val componentName = colonSplitter.next()
+            if (componentName.equals(expectedComponentName.flattenToString(), ignoreCase = true)) {
+                return true
+            }
+        }
+        return false
+    }
+
     fun loadUsageStats() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
+            _uiState.update { it.copy(isLoading = true) }
             try {
-                val topApps = repository.getTopApps(5)
-                val totalTime = topApps.sumOf { it.usageTime }
-                _uiState.value = _uiState.value.copy(
+                val topApps = usageRepository.getTopApps(10)
+                val totalTime = usageRepository.getTotalUsageTime()
+                _uiState.update { it.copy(
                     topApps = topApps,
                     totalUsageTime = totalTime,
                     isLoading = false
-                )
+                ) }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
+                _uiState.update { it.copy(
                     isLoading = false,
                     error = e.message
-                )
+                ) }
             }
         }
     }
 }
 
-/**
- * State representing the UI of the Usage screen.
- */
 data class UsageUiState(
     val topApps: List<AppUsage> = emptyList(),
     val totalUsageTime: Long = 0L,
+    val dailyReelsWatched: Int = 0,
     val isLoading: Boolean = false,
     val isPermissionGranted: Boolean = false,
+    val isAccessibilityEnabled: Boolean = false,
+    val isOverlayPermissionGranted: Boolean = false,
     val isMonitorRunning: Boolean = false,
+    val currentApp: String? = null,
+    val currentGoal: String? = null,
+    val isFocusModeEnabled: Boolean = false,
+    val reminders: List<ReminderEntity> = emptyList(),
+    val analyticsSummary: AnalyticsRepository.AnalyticsSummary? = null,
     val error: String? = null
 )

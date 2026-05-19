@@ -1,9 +1,14 @@
 package com.sagar.scrollaware
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,7 +19,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -23,7 +30,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.sagar.scrollaware.data.AnalyticsRepository
 import com.sagar.scrollaware.data.UsageRepository
+import com.sagar.scrollaware.data.local.ScrollAwareDatabase
+import com.sagar.scrollaware.monitoring.MonitorState
 import com.sagar.scrollaware.ui.screens.AnalyticsScreen
 import com.sagar.scrollaware.ui.screens.DashboardScreen
 import com.sagar.scrollaware.ui.screens.SettingsScreen
@@ -38,20 +48,39 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
 
 /**
  * The main entry point of the application.
- * This activity sets up the UI and initializes the ViewModel with its dependencies.
  */
 class MainActivity : ComponentActivity() {
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
-        val repository = UsageRepository(applicationContext)
-        val viewModel = UsageViewModel(repository, applicationContext)
+        val database = ScrollAwareDatabase.getDatabase(applicationContext)
+        val usageRepository = UsageRepository(applicationContext)
+        val analyticsRepository = AnalyticsRepository(database.usageDao())
+        val viewModel = UsageViewModel(usageRepository, analyticsRepository, applicationContext)
         
         enableEdgeToEdge()
         setContent {
             ScrollAwareTheme {
+                val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
+                
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { isGranted -> }
+
+                LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
@@ -101,7 +130,7 @@ class MainActivity : ComponentActivity() {
                             DashboardScreen(viewModel)
                         }
                         composable(Screen.Analytics.route) {
-                            AnalyticsScreen()
+                            AnalyticsScreen(viewModel)
                         }
                         composable(Screen.Settings.route) {
                             SettingsScreen(viewModel)

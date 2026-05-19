@@ -114,9 +114,10 @@ class AnalyticsRepository(private val context: Context, private val usageDao: Us
         // Calculate Focus Score (Inversely proportional to reels and interventions)
         val focusScore = calculateFocusScore(totalReels, interventions.size, days)
 
-        // Calculate Average Binge Duration
-        val avgBinge = if (sessions.isNotEmpty()) {
-            sessions.map { (it.endTime - it.startTime) / 60000 }.average().toInt()
+        // Calculate Average Binge Duration (Only sessions > 5 minutes)
+        val bingeSessions = sessions.filter { (it.endTime - it.startTime) >= 5 * 60 * 1000L }
+        val avgBinge = if (bingeSessions.isNotEmpty()) {
+            bingeSessions.map { (it.endTime - it.startTime) / 60000 }.average().toInt()
         } else 0
 
         // Find Peak Hour

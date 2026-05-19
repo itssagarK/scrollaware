@@ -39,9 +39,8 @@ class ReelDetectionEngine(private val onSessionFinalized: (ReelSession) -> Unit)
     }
 
     private fun startNewSession(packageName: String, timestamp: Long) {
-        currentSession?.let {
-            it.endTime = lastScrollTime
-            onSessionFinalized(it)
+        if (currentSession != null) {
+            finalizeSession()
         }
 
         currentSession = ReelSession(packageName = packageName, startTime = timestamp)

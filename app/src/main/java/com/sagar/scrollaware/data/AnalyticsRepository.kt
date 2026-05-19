@@ -1,5 +1,8 @@
 package com.sagar.scrollaware.data
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import com.sagar.scrollaware.data.local.dao.UsageDao
 import com.sagar.scrollaware.data.local.entities.*
 import com.sagar.scrollaware.tracking.ReelSession
@@ -10,7 +13,7 @@ import java.util.Calendar
 /**
  * Repository that abstracts data access for analytics and usage tracking.
  */
-class AnalyticsRepository(private val usageDao: UsageDao) {
+class AnalyticsRepository(private val context: Context, private val usageDao: UsageDao) {
 
     /**
      * Data models for UI representation
@@ -124,9 +127,25 @@ class AnalyticsRepository(private val usageDao: UsageDao) {
         }.maxByOrNull { it.value.size }?.key ?: -1
 
         // Top Addictive App
-        val topApp = sessions.groupBy { it.packageName }
+        val packageManager = context.packageManager
+        val topApp = sessions
+            .filter { session ->
+                val packageName = session.packageName
+                val isSystemApp = try {
+                    val info = packageManager.getApplicationInfo(packageName, 0)
+                    (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                } catch (e: Exception) {
+                    true // exclude if unknown
+                }
+                
+                !isSystemApp && 
+                packageName != "android" && 
+                packageName != "com.android.systemui" && 
+                packageName != "com.android.launcher"
+            }
+            .groupBy { it.packageName }
             .maxByOrNull { it.value.sumOf { s -> s.estimatedReelsCount } }
-            .let { it?.key?.split(".")?.lastOrNull()?.capitalize() ?: "None" }
+            .let { it?.key?.split(".")?.lastOrNull()?.replaceFirstChar { char -> char.uppercase() } ?: "None" }
 
         return AnalyticsSummary(
             totalReels = totalReels,

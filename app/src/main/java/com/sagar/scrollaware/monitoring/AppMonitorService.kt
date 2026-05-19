@@ -50,7 +50,7 @@ class AppMonitorService : Service() {
         interventionEngine = InterventionEngine(this, overlayManager)
         
         val database = ScrollAwareDatabase.getDatabase(this)
-        analyticsRepository = AnalyticsRepository(database.usageDao())
+        analyticsRepository = AnalyticsRepository(this, database.usageDao())
         
         setupInterventionObserver()
     }

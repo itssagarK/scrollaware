@@ -34,7 +34,7 @@ class ScrollAwareAccessibilityService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         val database = ScrollAwareDatabase.getDatabase(this)
-        analyticsRepository = AnalyticsRepository(database.usageDao())
+        analyticsRepository = AnalyticsRepository(this, database.usageDao())
         
         reelEngine = ReelDetectionEngine { finalizedSession ->
             serviceScope.launch {

@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         
         val database = ScrollAwareDatabase.getDatabase(applicationContext)
         val usageRepository = UsageRepository(applicationContext)
-        val analyticsRepository = AnalyticsRepository(database.usageDao())
+        val analyticsRepository = AnalyticsRepository(applicationContext, database.usageDao())
         val viewModel = UsageViewModel(usageRepository, analyticsRepository, applicationContext)
         
         enableEdgeToEdge()

@@ -24,8 +24,9 @@ class InterventionEngine(
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var cooldownJob: Job? = null
     private val analyticsRepository: AnalyticsRepository by lazy {
-        AnalyticsRepository(ScrollAwareDatabase.getDatabase(context).usageDao())
+        AnalyticsRepository(context, ScrollAwareDatabase.getDatabase(context).usageDao())
     }
+
     
     private val _interventionLevel = MutableStateFlow(0)
     val interventionLevel = _interventionLevel.asStateFlow()
